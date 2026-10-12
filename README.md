@@ -16,7 +16,8 @@ wjl-agent-skills/
 │   ├── loveav/
 │   ├── grad-application-filler/
 │   ├── university-form-ppt-skill/
-│   └── baoyan-advisor-outreach/
+│   ├── baoyan-advisor-outreach/
+│   └── wechat-tutoring-filter/
 ├── AGENTS.md
 └── README.md
 ```
@@ -65,5 +66,6 @@ wjl-agent-skills/
 - `skills/grad-application-filler`
 - `skills/university-form-ppt-skill`
 - `skills/baoyan-advisor-outreach`
+- [`skills/wechat-tutoring-filter`](skills/wechat-tutoring-filter/SKILL.md)：本地微信家教筛选、发送人及历史更新复核、姑苏区地址核实与天赐庄距离排序。
 
 本仓库是这些 Skills 的主要源码真源。以后新增 Skill 也默认直接进入本仓库。
