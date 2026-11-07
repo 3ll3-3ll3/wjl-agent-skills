@@ -1,0 +1,4 @@
+interface:
+  display_name: "Obsidian 数学讲义成书"
+  short_description: "从 Markdown、图片和知识点生成 ElegantBook 讲义，持续更新独立项目的 LaTeX 与 PDF"
+  default_prompt: "使用 $obsidian-latex-book，把我指定的 Markdown 笔记和图片整理为教学书籍；已有项目则增量更新，默认 ElegantBook，检查后编译 PDF。"

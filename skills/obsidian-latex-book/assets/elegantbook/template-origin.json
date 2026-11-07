@@ -1,0 +1,10 @@
+{
+  "name": "ElegantBook",
+  "version": "4.5",
+  "source": "https://github.com/ElegantLaTeX/ElegantBook/tree/v4.5",
+  "ctan": "https://ctan.org/pkg/elegantbook",
+  "license": "LPPL-1.3c-or-later",
+  "class_sha256": "9791679f528b3886e8f736f0ca13fad43fd42cf44187df28d9b3f326d9a4c753",
+  "modified": false,
+  "note": "固定版本用于在本机 TeX Live 环境中复现，并不表示这是最新版本。"
+}

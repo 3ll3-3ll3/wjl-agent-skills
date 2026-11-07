@@ -14,6 +14,7 @@ wjl-agent-skills/
 │   │   ├── content-calendar-sms/
 │   │   └── social-media-generator/
 │   ├── loveav/
+│   ├── obsidian-latex-book/
 │   ├── grad-application-filler/
 │   ├── university-form-ppt-skill/
 │   ├── baoyan-advisor-outreach/
@@ -61,6 +62,8 @@ wjl-agent-skills/
 - `skills/content-creation/social-media-generator`：面向 Twitter/X、Instagram、LinkedIn、Facebook 的平台化内容生成。
 
 ## 当前 Skills
+
+- [`skills/obsidian-latex-book`](skills/obsidian-latex-book/SKILL.md)：将 Obsidian / Markdown、图片与知识点整理为 LaTeX 教学书籍；默认 ElegantBook，支持独立项目、增量更新、模板切换和 PDF 历史版本。
 
 - `skills/loveav`
 - `skills/grad-application-filler`

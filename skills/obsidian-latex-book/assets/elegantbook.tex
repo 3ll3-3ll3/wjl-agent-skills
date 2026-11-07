@@ -1,0 +1,31 @@
+\documentclass[lang=cn,10pt,scheme=chinese,chinesefont=nofont]{elegantbook}
+\setCJKmainfont{FandolSong-Regular}[BoldFont=FandolSong-Bold,ItalicFont=FandolKai-Regular]
+\setCJKsansfont{FandolHei-Regular}[BoldFont=FandolHei-Bold]
+\setCJKmonofont{FandolFang-Regular}
+\usepackage{graphicx,tabularx,longtable}
+\title{@@TITLE@@}
+\author{@@AUTHOR@@}
+\date{@@DATE@@}
+\setcounter{tocdepth}{2}
+\begin{document}
+% 纯文字封面避免未指定封面图时使用类文件自带的示例占位图。
+\begin{titlepage}
+\setlength{\parindent}{0pt}
+\vspace*{28mm}
+{\color{blue}\rule{\linewidth}{1.5pt}}\par
+\vspace{18mm}
+{\Huge\bfseries @@TITLE@@\par}
+\vspace{9mm}
+{\Large 知识整理\enspace /\enspace 方法与例题\par}
+\vfill
+{\large @@AUTHOR@@\par}
+\vspace{4mm}
+{\large @@DATE@@\par}
+\vspace{10mm}
+{\color{blue}\rule{\linewidth}{0.6pt}}
+\end{titlepage}
+\frontmatter
+\tableofcontents
+\mainmatter
+@@CHAPTERS@@
+\end{document}
