@@ -60,8 +60,11 @@ wjl-agent-skills/
 - `skills/content-creation/hot-topics`：聚合微博、知乎、百度、抖音、今日头条、B站等中文平台热点。
 - `skills/content-creation/content-calendar-sms`：周/月社媒内容日历与发布节奏规划。
 - `skills/content-creation/social-media-generator`：面向 Twitter/X、Instagram、LinkedIn、Facebook 的平台化内容生成。
+- `skills/geo-sleuth`：图像地理定位与拍摄时间推断，完整镜像 Oldcircle 的上游 Skill，含地区数据库、分析脚本和测试。
 
 ## 当前 Skills
+
+- [`skills/geo-sleuth`](skills/geo-sleuth/SKILL.md)：照片地理位置推断、线索验证、区域候选排序与时间判断；第三方原样镜像。
 
 - [`skills/obsidian-latex-book`](skills/obsidian-latex-book/SKILL.md)：将 Obsidian / Markdown、图片与知识点整理为 LaTeX 教学书籍；默认 ElegantBook，支持独立项目、增量更新、模板切换和 PDF 历史版本。
 
