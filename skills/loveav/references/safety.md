@@ -47,7 +47,7 @@ HTTP 200 不能单独证明页面有效或远程写入成功。必须检查文�
 
 专项例外：用户已明确授权并在私人 `tag-forward.json` 启用 `auto_forward=true` 的标签转发，调用该功能即按 `tag-message-forward.md` 自动预检并转发到已绑定目标，无需逐批重复确认。此授权不包含标已读、登录、后台升级或其他功能的发送；目标身份不明、能力不足或写入结果未知仍须停止。
 
-PikPak 专项例外：私人 `pikpak-collection-policy.json` 已明确授权 `native_forward` 与 `auto_forward=true` 时，调用功能6/7/8按 `pikpak-native-collection.md` 在白名单范围内原生收藏，功能7允许发送兑换关键词。只更新规则不发送消息；不扩张已读权限，不下载重传，不绕过保护，未知结果停止重放。
+PikPak 专项例外：私人 `pikpak-collection-policy.json` 已明确授权 `collection_first` 与 `auto_forward=true`。调用功能6/7/8时，在白名单来源中把可读的 PikPak 资源发送到绑定收藏群并回读；原生转发可用时保留原帖，受保护内容只重发文字并附原帖链接，媒体不复制。功能7允许发送兑换关键词。未知写入结果先核查目标群，不能盲目重放；不扩张已读权限，不下载媒体。
 
 遇到 CAPTCHA、未知登录状态或无法确认成功的页面时立即停止。不得在含糊页面上继续点击，也不得读取密码、cookie、Local Storage 或 Session Storage。
 

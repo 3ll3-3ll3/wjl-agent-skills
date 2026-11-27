@@ -1,4 +1,6 @@
-# PikPak 资源统一原帖收藏
+# PikPak 资源统一云端收藏
+
+当前私人策略 `mode=collection_first`：功能6、8按稳定来源读取 PikPak 直链，能原生转发的保留原帖；受保护来源按读取到的正文、caption、隐藏链接、密码及来源地址重组为文字，发送到唯一收藏群并回读。功能7采用 `send.capture` 即时捕获机器人回复，以每个唯一资源一条文字消息保存并回读，避免短时回复在原生转发前被删除。图片、视频等媒体没有被文字重发复制，应在目标消息注明并附原帖链接。新运行不建立本地主库或 Raindrop CSV；旧数据仅在云端核验后清理。`pikpak-collection/text-ledger.json`、`forward-ledger.json` 和兑换作业账本仅用于防重及回执。发送前记账，目标群回读成功才完成；写入结果未知时不自动重发。以下 `native_forward` 段落是旧模式的说明，不适用于当前策略。
 
 私人 `config/pikpak-collection-policy.json` 的 `mode=native_forward` 且
 `auto_forward=true` 时，本规则优先于功能6/7/8旧的“只导出不收藏”和

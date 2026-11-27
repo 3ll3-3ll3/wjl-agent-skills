@@ -57,11 +57,11 @@ account_id + chat_id + message_id
 
 消息内容被编辑时，应更新同一身份，而不是创建全新消息身份。
 
-原始正文只允许临时存在。只有用户明确要求可复制片段时，才可在当前预览或当前回复中展示。原始正文不得进入永久历史、日志、备份、规则包或遥测。唯一例外是用户明确选中保留的第六或第八功能 PikPak 资源消息，其完整命中文字可以写入 Raindrop 导入 CSV 的 `note` 字段。
+原始正文只允许临时存在。只有用户明确要求可复制片段时，才可在当前预览或当前回复中展示。PikPak 命中资源正文可以发送到用户绑定的 Telegram 收藏群并回读，但不得在本地永久历史、日志、备份、规则包或遥测中保存。
 
 ## 第六功能 PikPak 来源处理
 
-PikPak 链接功能接受含 `chat_id`、`message_id`、正文或 caption、富文本 entity 和时间的 `tgctl` JSON/JSONL。来源必须同时属于 TG Exporter 的 `pikpak消息` 分类并匹配私人配置中的精确 `chat_id`；标题相似不能替代稳定键。发送者字段可以存在也可以缺失，但只作为上下文，绝不参与筛选。
+PikPak 链接功能接受含 `chat_id`、`message_id`、正文或 caption、富文本 entity 和时间的 `tgctl` JSON/JSONL。自动发送来源必须在私人 `direct_source_keys` 白名单中，并匹配精确稳定 `chat_id`；标题相似不能替代稳定键。发送者字段可以存在也可以缺失，但只作为上下文，绝不参与筛选。
 
 精确来源中所有合法 PikPak URL 都进入主结果；伪造域名、非 HTTP(S) URL 和无链接消息才排除。每条主结果保留完整命中消息、消息 ID、日期、PikPak URL、绑定密码和可复制资源行。密码无法可靠绑定时仍保留链接并标记 `密码待确认`。详细规则见 `svip-resource-replies.md`。
 

@@ -18,6 +18,7 @@ import run_confirmed_unread_cycle as cycle
 import run_pikpak_notification_redeem as redeem
 import tg_exporter_adapter as adapter
 import pikpak_collection_forward as collection_forward
+import pikpak_collection_text as collection_text
 
 
 def read_json(path, default=None):
@@ -141,7 +142,7 @@ def reusable_historical_success(job, ledger, known):
         if previous.get('status') != 'success' or planner.keyword_key(previous['keyword']) != job['keyword_key']:
             continue
         old_refs = {(str(r['source_key']), str(r['chat_id']), int(r['message_id'])) for r in previous['source_messages']}
-        if not old_refs.issubset(refs) or not previous.get('resources'):
+        if not old_refs.issubset(refs) or not (previous.get('resources') or previous.get('resource_message_ids')):
             continue
         dates = [r.get('date') for r in previous['source_messages']]
         added = [r for r in job['source_messages'] if (str(r['source_key']),str(r['chat_id']),int(r['message_id'])) not in old_refs]
@@ -150,9 +151,11 @@ def reusable_historical_success(job, ledger, known):
         latest = max(datetime.fromisoformat(d.replace('Z','+00:00')) for d in dates)
         if any(datetime.fromisoformat(r['date'].replace('Z','+00:00')) > latest for r in added):
             continue
-        keys = [resources.resource_identity(x) for m in previous['resources'] for x in resources.canonical_resources(m)]
-        if keys and all(k in known for k in keys):
-            return [known[k] for k in keys]
+        ids = [int(mid) for mid in previous.get('resource_message_ids', [])]
+        ids += [int(m['message_id']) for m in previous.get('resources', []) if m.get('message_id')]
+        by_id = {int(m['message_id']): m for m in known.values() if m.get('message_id')}
+        if ids and all(mid in by_id for mid in ids):
+            return [by_id[mid] for mid in dict.fromkeys(ids)]
     return None
 
 
@@ -277,6 +280,47 @@ class Runner:
         data = self.fetch(key, since)
         forwarded = None
         policy = getattr(self, 'collection_policy', {})
+        collection_first = policy.get('mode') == 'collection_first'
+        if collection_first:
+            # 收藏群回读是唯一完成凭据；历史扫描报告不再写本地资源库。
+            rows = data['items']
+            text_sources = set(policy.get('text_repost_source_keys', []))
+            if key in text_sources:
+                forwarded = collection_text.deliver_rows(self.located, self.root, self.sources,
+                    key, rows, policy=policy)
+            else:
+                dest = str(self.sources[policy['destination_key']]['chat_id'])
+                chat = str(self.sources[key]['chat_id'])
+                old_ledger = read_json(self.root / 'pikpak-collection/forward-ledger.json', {'messages': {}})
+                by_id = {int(row['message_id']): row for row in rows}
+                text_ids, native_ids = set(), set()
+                for unit in collection_forward.select_units(rows):
+                    ids = [int(mid) for mid in unit['message_ids']]
+                    entries = [old_ledger['messages'].get(collection_forward.native.ledger_key(dest, chat, mid)) for mid in ids]
+                    bucket = text_ids if any(e and e.get('status') != 'verified' for e in entries) else native_ids
+                    bucket.update(ids)
+                native_rows = [by_id[mid] for mid in sorted(native_ids)]
+                text_rows = [by_id[mid] for mid in sorted(text_ids)]
+                native_result = collection_forward.forward_rows(self.located, self.root, self.sources,
+                    key, native_rows, max(native_ids, default=0), policy=policy) if native_rows else {}
+                text_result = collection_text.deliver_rows(self.located, self.root, self.sources,
+                    key, text_rows, policy=policy) if text_rows else {}
+                forwarded = {'native': {k: v for k, v in native_result.items() if k != 'target_rows'},
+                             'text': text_result, 'blocked': text_result.get('blocked', [])}
+            result = {'source': key, 'chat_id': str(self.sources[key]['chat_id']),
+                      'messages': len(rows), 'resource_units': len(collection_forward.select_units(rows)),
+                      'since': since, 'until': self.until, 'pages': data['pages'],
+                      'source_exhausted': True, 'telegram_collection': forwarded}
+            self.report['results'][f'{feature}:{key}'] = result
+            save_json(self.report_path, self.report)
+            if forwarded.get('blocked'):
+                raise ValueError(f"{key} 有 {len(forwarded['blocked'])} 条收藏未核实，进度和已读均保持不变。")
+            save_json(state_path, {'chat_id': str(self.sources[key]['chat_id']), 'until': self.until,
+                                   'report': str(self.report_path), 'since': since})
+            result['ack'] = self.ack(snap, {int(m.get('message_id', m.get('id', 0))) for m in rows})
+            save_json(self.report_path, self.report)
+            event('来源收藏完成', feature=feature, source=key, units=result['resource_units'])
+            return
         if key in policy.get('direct_source_keys', []):
             # 原帖转发发生在说明文字合成与本地归档之前。
             forwarded = collection_forward.forward_rows(self.located, self.root, self.sources,
@@ -371,7 +415,8 @@ class Runner:
                 reusable = reusable_historical_success(job, ledger, known)
                 if reusable:
                     prior = {"keyword":job['keyword'], "source_messages":job['source_messages'],
-                             "status":"success", "resources":reusable, "saved":0,
+                             "status":"success", "resources":[],
+                             "resource_message_ids":[int(row['message_id']) for row in reusable], "saved":0,
                              "recovery_evidence":"newer_notification_succeeded_and_collection_reverified"}
                     ledger['jobs'][identity] = prior
                     save_json(ledger_path, ledger)
@@ -380,14 +425,21 @@ class Runner:
                 success[job["keyword_key"]] = False
                 continue
             if prior.get("status") == "success":
+                ids = [int(mid) for mid in prior.get('resource_message_ids', [])]
+                ids += [int(m['message_id']) for m in prior.get('resources', []) if m.get('message_id')]
+                current_ids = {int(m['message_id']) for m in known.values() if m.get('message_id')}
+                if not ids or not set(ids).issubset(current_ids):
+                    prior['status'] = 'failed'
+                    prior['error'] = '旧收藏目标消息已不存在，需重新兑换'
+                    save_json(ledger_path, ledger)
+            if prior.get("status") == "success":
                 success[job["keyword_key"]] = True
                 results.append({"keyword": job["keyword"], "status": "already_completed", "saved": 0})
-                pending_messages.extend(prior.get("resources", []))
                 continue
             if self.args.confirm_redeem != adapter.REDEEM_CONFIRMATION:
                 raise ValueError("第七功能真实兑换缺少执行授权参数。")
             record = {"keyword": job["keyword"], "source_messages": job["source_messages"],
-                      "status": "capture_started", "resources": [], "saved": 0}
+                      "status": "capture_started", "resources": [], "resource_message_ids": [], "saved": 0}
             ledger["jobs"][identity] = record
             save_json(ledger_path, ledger)
             event("兑换关键词", keyword=job["keyword"])
@@ -395,7 +447,7 @@ class Runner:
                 capture = adapter.send_and_capture(self.located,
                     destination_chat=str(self.sources[redeem.EXTRACTION_KEY]["chat_id"]),
                     text=job["send_text"], confirmation=adapter.REDEEM_CONFIRMATION,
-                    first_reply_timeout=8, settle_seconds=2, timeout=120)
+                    first_reply_timeout=20, settle_seconds=4, timeout=120)
                 found, conflict = redeem._capture_resources(capture.get("captured", []), job["keyword"])
                 if conflict or not found:
                     record["status"] = conflict or "no_resource_reply"
@@ -423,7 +475,8 @@ class Runner:
                         self._save_legacy_redeem(found, known, record, ledger_path, ledger, target)
                     record["status"] = "success"
                     success[job["keyword_key"]] = True
-                pending_messages.extend(record["resources"])
+                if self.collection_policy.get('mode') != 'collection_first':
+                    pending_messages.extend(record["resources"])
             except (adapter.AdapterError, ValueError) as exc:
                 code = getattr(exc, "code", "write_outcome_unknown")
                 record["status"] = "write_outcome_unknown" if code in ("WRITE_OUTCOME_UNKNOWN", "write_outcome_unknown", "TGCTL_TIMEOUT") else "failed"
@@ -445,7 +498,7 @@ class Runner:
         for item in found:
             key = resources.resource_identity(item)
             if key in known:
-                record["resources"].append(known[key])
+                record.setdefault("resource_message_ids", []).append(int(known[key]["message_id"]))
                 continue
             record["status"] = "save_started"
             record["saving_url"] = item["url"]
@@ -463,7 +516,7 @@ class Runner:
             if not matched:
                 raise ValueError("写入后未能回读确认，禁止自动重发。")
             known[key] = matched[0]
-            record["resources"].append(matched[0])
+            record.setdefault("resource_message_ids", []).append(int(matched[0]["message_id"]))
             record["saved"] += 1
             # 每条保存后立即落账，断点恢复可确认已完成的资源。
             save_json(ledger_path, ledger)
@@ -471,7 +524,8 @@ class Runner:
     def _finish_redeem(self, groups, snapshots, state_paths, plan, confirmed_excluded, pending_messages, success, results):
         collection = self.sources[redeem.COLLECTION_KEY]
         # 仅保留被接受的资源消息和最小关键词/来源元数据；通知正文不落盘。
-        archive_result = persist_messages(self.root / "pikpak-redeem", pending_messages,
+        collection_first = getattr(self, 'collection_policy', {}).get('mode') == 'collection_first'
+        archive_result = None if collection_first else persist_messages(self.root / "pikpak-redeem", pending_messages,
                                          collection.get("title", "PikPak兑换结果"), "redeem_history_merge")
         statuses = redeem._message_success_map({k: {"items": v} for k, v in groups}, plan, success)
         for (key, mid) in confirmed_excluded:
@@ -496,8 +550,10 @@ class Runner:
         if 6 in self.args.features:
             policy = getattr(self, 'collection_policy', {})
             selected = ([{**self.sources[k], 'source_key': k} for k in policy['direct_source_keys']
-                         if collection_forward.enabled(self.sources[k])]
-                        if policy.get('mode') == 'native_forward' else cycle._category_sources(settings, cfg, "pikpak消息"))
+                         if k not in policy.get('text_repost_source_keys', [])
+                         and collection_forward.enabled(self.sources[k])]
+                        if policy.get('mode') in ('native_forward', 'collection_first')
+                        else cycle._category_sources(settings, cfg, "pikpak消息"))
             for src in selected:
                 key = src["source_key"]
                 self.attempt(f"6:{key}", lambda s=src: self.resource_source(6, s["source_key"],
@@ -512,6 +568,8 @@ class Runner:
                 if entry.get("enabled") is False:
                     continue
                 key = entry["source_key"]
+                if self.collection_policy.get('mode') == 'collection_first' and key not in self.collection_policy.get('text_repost_source_keys', []):
+                    continue
                 self.attempt(f"8:{key}", lambda e=entry: self.resource_source(8, e["source_key"],
                     self.root / "pikpak" / e["output_slug"], e["raindrop_folder"]))
         redeem_result = self.report["results"].get("7:redeem", {})

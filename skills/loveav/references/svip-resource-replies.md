@@ -1,5 +1,7 @@
 # PikPak 链接消息
 
+当前 `mode=collection_first` 时，白名单直链来源由功能6直接保存到收藏群并回读验证；新运行不再写本地 PikPak 资源库或 Raindrop CSV。受保护消息按可读取文字重发并保留原帖链接；媒体本体不声称已复制。下文 CSV 流程仅供旧模式参考。
+
 启用 `pikpak-collection-policy.json` 时，按 [统一原帖收藏](pikpak-native-collection.md) 的明确白名单读取、原生转发并归档；停用来源不因仍在 `pikpak消息` 分类而恢复。调用功能即使用已配置自动收藏授权，不重复索取逐批确认，不改变已读授权。
 
 启用私人 `pikpak-history-policy.json` 的自动接受策略后，采用 [历史增量规则](pikpak-history-cycle.md)：自动接受合法资源、建立每个来源的本地主库、按成功扫描位置增量读取；下文的未读/单批CSV流程仅作为兼容模式。

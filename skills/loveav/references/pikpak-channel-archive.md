@@ -1,4 +1,6 @@
-# PikPak 多来源资源归档
+# PikPak 多来源资源云端收藏
+
+当前 `mode=collection_first` 时，第八功能只读取配置的受保护资源来源，把含合法 PikPak 链接的消息文字、密码与来源链接保存到收藏群并回读；不再写本地主库、增量、快照或 Raindrop CSV。若原消息含媒体，目标消息明确注明媒体未复制。以下旧归档说明只适用于未启用当前策略的历史模式。
 
 启用 `pikpak-collection-policy.json` 时，指定直接来源同时按 [统一原帖收藏](pikpak-native-collection.md) 保存到收藏群，复用防重账本；收藏群本身只归档，不向自身转发。其余本地分群归档与 Raindrop 导出规则不变。
 

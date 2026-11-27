@@ -28,7 +28,7 @@ def select_units(rows):
 
 def forward_rows(located, root, sources, source_key, rows, upper, *, policy):
     """只在业务调用已授权时使用；不下载、不标已读、不用 send 降级。"""
-    if policy.get('mode') != 'native_forward' or policy.get('auto_forward') is not True:
+    if policy.get('mode') not in ('native_forward', 'collection_first') or policy.get('auto_forward') is not True:
         raise ValueError('未配置原帖收藏授权')
     target_key = policy['destination_key']
     source, target = sources[source_key], sources[target_key]
