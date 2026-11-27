@@ -79,6 +79,8 @@ phone/OTP/2FA/API 配置只属于 GUI。
 
 ## 6. Telegram write safety
 
+2026-10-09 经用户授权，内嵌本地开发版支持显式照片/视频原生转发及完整相册。只扩大既有 forward 的媒体类型与可核验回执，不放开保护内容、下载重传、未读确认、后台监听或未知结果自动重试；所有写操作继续经过原有操作协调器。
+
 - forward = Telegram true forward；dry-run；默认 <=20，explicit large <=200；
 - send = plain text / `parse_mode=None`；dry-run；
 - send-capture = 先订阅再发送，只捕获目标会话的有界时间窗，可选离线域名过滤；

@@ -293,7 +293,9 @@ def _raindrop_note(record: dict[str, Any]) -> str:
 
 
 def _raindrop_row(record: dict[str, Any]) -> dict[str, str]:
-    tags = ["层楼VIP", "PikPak", *record["tags"]]
+    tags = ["PikPak", *record["tags"]]
+    if "层楼" in str(record.get("folder", "")):
+        tags.insert(0, "层楼VIP")
     if record["password_status"] == "conflict":
         tags.append("密码冲突")
     return {

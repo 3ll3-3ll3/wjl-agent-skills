@@ -39,6 +39,24 @@ def test_missav_extraction_deduplicates_normalized_codes_and_ignores_noise() -> 
     assert MODULE.extract_missav_codes(messages) == ["FC2-PPV-123456", "ABP-123"]
 
 
+def test_missav_potential_codes_are_separate_and_accept_known_underscores() -> None:
+    messages = [
+        {
+            "text": (
+                "MIDA-805 CARIBBEAN-092725 110223-001 PONDO-030326_001 OCTOBER-2026 "
+                "https://missav.ai/dm14/caribbean-092725-english-subtitle"
+            )
+        }
+    ]
+    accepted = MODULE.extract_missav_codes(messages)
+    assert accepted == ["MIDA-805"]
+    assert MODULE.extract_missav_potential_codes(messages, accepted) == [
+        "CARIBBEAN-092725",
+        "110223-001",
+        "PONDO-030326_001",
+    ]
+
+
 def test_browser_script_seed_codes_are_loaded_and_normalized() -> None:
     with tempfile.TemporaryDirectory() as directory:
         script = Path(directory) / "previous.js"

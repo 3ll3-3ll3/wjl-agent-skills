@@ -1,5 +1,9 @@
 # PikPak 链接消息
 
+启用 `pikpak-collection-policy.json` 时，按 [统一原帖收藏](pikpak-native-collection.md) 的明确白名单读取、原生转发并归档；停用来源不因仍在 `pikpak消息` 分类而恢复。调用功能即使用已配置自动收藏授权，不重复索取逐批确认，不改变已读授权。
+
+启用私人 `pikpak-history-policy.json` 的自动接受策略后，采用 [历史增量规则](pikpak-history-cycle.md)：自动接受合法资源、建立每个来源的本地主库、按成功扫描位置增量读取；下文的未读/单批CSV流程仅作为兼容模式。
+
 这是 LoveAV 的第六个主功能，用于从 `tgctl` 读取的一个或多个 `pikpak消息` 分类群组中提取 PikPak 链接、密码和完整消息，并分别生成可导入 Raindrop 的 CSV。Svip 是现有来源之一。用户明确要求直接读取 Telegram 时，LoveAV 可通过适配器调用 `tgctl`；分类器本身不连接 Telegram，也不修改消息状态。
 
 ## 已锁定选择规则
@@ -88,7 +92,7 @@ URL 字段始终只保存合法 URL，不能把密码文字拼进 URL。
 
 ## Raindrop 导出
 
-Raindrop 是第六功能 PikPak 链接消息的最终管理入口，不建设另一套消息数据库。每个来源使用私人配置中的独立 `raindrop_folder`；Svip 当前收藏夹为：
+Raindrop 是第六功能的浏览入口。自动接受模式使用按来源独立的本地主库作为持久化真源；旧模式仅保留每批导入CSV。每个来源使用私人配置中的独立 `raindrop_folder`；Svip 当前收藏夹为：
 
 ```text
 Svip PikPak链接消息

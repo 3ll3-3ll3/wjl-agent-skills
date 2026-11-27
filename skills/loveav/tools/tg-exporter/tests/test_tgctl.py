@@ -156,7 +156,7 @@ class FakeClient:
 
     async def forward_messages(self, destination, ids, from_peer=None):
         self.forward_calls.append((destination, list(ids), from_peer))
-        return []
+        return [SimpleNamespace(id=5000 + int(mid)) for mid in ids]
 
     async def send_message(self, destination, text, **kwargs):
         self.send_calls.append((destination, text, kwargs))

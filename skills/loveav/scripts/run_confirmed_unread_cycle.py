@@ -34,6 +34,12 @@ URL_RE = re.compile(r"https?://[^\s\"'<>)]*", re.I)
 FC2_RE = re.compile(r"(?:^|[^A-Za-z0-9])FC2(?:[ \t_-]*PPV)?[ \t_-]*(\d{4,10})(?=$|[^A-Za-z0-9])", re.I)
 SEPARATED_RE = re.compile(r"(?:^|[^A-Za-z0-9])([A-Za-z]{2,8})[ \t_-]+(\d{2,5})(?=$|[^A-Za-z0-9])")
 COMPACT_RE = re.compile(r"(?:^|[^A-Za-z0-9])([A-Z]{2,8})(\d{2,5})(?=$|[^A-Za-z0-9])")
+POTENTIAL_MIXED_RE = re.compile(
+    r"(?:^|[^A-Za-z0-9])([A-Za-z0-9]{2,16})[ \t_-]+(\d{2,8})(?:[ \t_-]+([A-Za-z0-9]{1,4}))?(?=$|[^A-Za-z0-9])",
+    re.I,
+)
+POTENTIAL_NUMERIC_RE = re.compile(r"(?:^|[^A-Za-z0-9_-])(\d{6,8})[ \t_-]+(\d{3,4})(?=$|[^A-Za-z0-9])")
+POTENTIAL_COMPACT_RE = re.compile(r"(?:^|[^A-Za-z0-9_])([A-Z]{9,16})(\d{5,8})(?=$|[^A-Za-z0-9_])")
 TRUSTED_AV_HOSTS = {
     "missav.ai", "missav.ws", "123av.com", "avbase.net", "javdb.com", "javbus.com",
     "javlibrary.com", "supjav.com", "njav.tv", "jable.tv", "jav.guru",
@@ -46,6 +52,12 @@ NOISE_PREFIXES = {
     "STATISTICS", "PYTHON", "OFFICE", "GITHUB", "SERIES", "WEIXIN", "RESULT", "RELATED",
     "THREAD", "XIUREN", "WXSYNC", "JAVA", "LARGE", "RJ", "NO", "PRO", "YOUPORN", "TV",
     "VIP", "HTTP", "HTTPS", "APP", "BOT",
+}
+DATE_WORD_PREFIXES = {
+    "JAN", "JANUARY", "FEB", "FEBRUARY", "MAR", "MARCH", "APR", "APRIL", "MAY",
+    "JUN", "JUNE", "JUL", "JULY", "AUG", "AUGUST", "SEP", "SEPT", "SEPTEMBER",
+    "OCT", "OCTOBER", "NOV", "NOVEMBER", "DEC", "DECEMBER", "SPRING", "SUMMER",
+    "FALL", "AUTUMN", "WINTER",
 }
 
 
@@ -98,6 +110,8 @@ def _normal_code(prefix: str, digits: str) -> str | None:
     prefix = prefix.upper()
     if prefix in NOISE_PREFIXES:
         return None
+    if prefix in DATE_WORD_PREFIXES and 1900 <= int(digits) <= 2099:
+        return None
     values = missav_generator.normalize_codes([f"{prefix}-{digits}"])
     return values[0] if values else None
 
@@ -145,6 +159,71 @@ def extract_missav_codes(messages: list[dict[str, Any]]) -> list[str]:
         for code in missav_generator.normalize_codes(candidates):
             key = code.replace("-", "").casefold()
             if key not in seen:
+                seen.add(key)
+                output.append(code)
+    return output
+
+
+def _potential_code(raw: str) -> str | None:
+    code = raw.strip().upper().replace("＿", "_").replace("－", "-")
+    code = re.sub(r"[ \t]+", "-", code)
+    code = re.sub(r"-+", "-", code).strip("-")
+    code = re.sub(r"_+", "_", code)
+    if not code or len(code) > 36:
+        return None
+    pondo = re.fullmatch(r"PONDO[-_](\d{6})[-_](\d{3})", code)
+    if pondo:
+        return f"PONDO-{pondo.group(1)}_{pondo.group(2)}"
+    numeric = re.fullmatch(r"(\d{6,8})[-_](\d{3,4})", code)
+    if numeric:
+        return f"{numeric.group(1)}-{numeric.group(2)}"
+    code = code.replace("_", "-")
+    mixed = re.fullmatch(r"([A-Z0-9]{2,16})-(\d{2,8})(?:-([A-Z0-9]{1,4}))?", code)
+    if mixed and re.search(r"[A-Z]", mixed.group(1)):
+        alpha_prefix = re.sub(r"^\d+", "", mixed.group(1))
+        if alpha_prefix in NOISE_PREFIXES or alpha_prefix in DATE_WORD_PREFIXES:
+            return None
+        return code
+    return code if re.fullmatch(r"\d{6,8}-\d{3,4}", code) else None
+
+
+def _potential_codes_from_text(text: str) -> list[str]:
+    values: list[str] = []
+    for match in POTENTIAL_MIXED_RE.finditer(text):
+        value = _potential_code("-".join(part for part in match.groups() if part))
+        if value:
+            values.append(value)
+    for match in POTENTIAL_NUMERIC_RE.finditer(text):
+        value = _potential_code(f"{match.group(1)}-{match.group(2)}")
+        if value:
+            values.append(value)
+    for match in POTENTIAL_COMPACT_RE.finditer(text):
+        value = _potential_code(f"{match.group(1)}-{match.group(2)}")
+        if value:
+            values.append(value)
+    return values
+
+
+def extract_missav_potential_codes(messages: list[dict[str, Any]], accepted: list[str]) -> list[str]:
+    accepted_keys = {re.sub(r"[-_\s]+", "", code).casefold() for code in accepted}
+    output: list[str] = []
+    seen: set[str] = set()
+    for message in messages:
+        text = _message_text(message)
+        candidates: list[str] = []
+        for match in URL_RE.finditer(text):
+            try:
+                parsed = urlsplit(match.group(0).rstrip(".,;!?，。；！？"))
+            except ValueError:
+                continue
+            host = (parsed.hostname or "").casefold().removeprefix("www.")
+            if any(host == domain or host.endswith(f".{domain}") for domain in TRUSTED_AV_HOSTS):
+                candidates.extend(_potential_codes_from_text(unquote(parsed.path)))
+        visible = URL_RE.sub(" ", text)
+        candidates.extend(_potential_codes_from_text(visible))
+        for code in candidates:
+            key = re.sub(r"[-_\s]+", "", code).casefold()
+            if key not in accepted_keys and key not in seen:
                 seen.add(key)
                 output.append(code)
     return output
@@ -216,6 +295,8 @@ def _category_sources(
         key = by_id.get(chat_id)
         if not key:
             raise CycleError(f"分类 {category} 的群 {chat_id} 尚未写入私人稳定来源配置。")
+        if category == "pikpak消息" and sources[key].get("pikpak_enabled") is False:
+            continue
         result.append({**sources[key], "source_key": key})
     return result
 
@@ -381,6 +462,7 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
             snapshot = _collect(located, source)
             missav_snapshots.append((source, snapshot))
             codes = extract_missav_codes(snapshot["items"])
+            potential_codes = extract_missav_potential_codes(snapshot["items"], codes)
             for code in codes:
                 key = code.replace("-", "").casefold()
                 if key not in seen_codes:
@@ -393,6 +475,7 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
                 "unread": snapshot["unread_count"],
                 "loaded": snapshot["count"],
                 "codes": len(codes),
+                "potential_codes_for_agent_review": potential_codes,
             }
         except Exception as exc:
             result["errors"].append({"feature": "missav", "source": source["source_key"], "error": str(exc)})
@@ -408,6 +491,11 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
             "unique_codes": len(all_codes),
             "historical": len(all_codes) - len(new_codes),
             "new_codes": len(new_codes),
+            "potential_codes_for_agent_review": list(dict.fromkeys(
+                code
+                for source in missav_sources
+                for code in result["missav"].get(source["source_key"], {}).get("potential_codes_for_agent_review", [])
+            )),
             "script": script_report,
         }
         for source, snapshot in missav_snapshots:
@@ -445,6 +533,21 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
             }
         except Exception as exc:
             result["errors"].append({"feature": feature, "source": source["source_key"], "error": str(exc)})
+
+    policy_path = args.data_root / "config" / "pikpak-history-policy.json"
+    if policy_path.exists() and _load_json(policy_path).get("auto_accept") is True:
+        from run_pikpak_history_cycle import Runner as HistoryRunner
+        history_runner = HistoryRunner(argparse.Namespace(
+            data_root=args.data_root, backfill=False, features=[6, 7, 8],
+            confirm_redeem=adapter.REDEEM_CONFIRMATION, mark_read=True,
+        ))
+        history_runner.run()
+        result["pikpak_history"] = history_runner.report
+        result["errors"].extend(history_runner.report["errors"])
+        if not history_runner.report["ok"] and not history_runner.report["errors"]:
+            result["errors"].append({"feature": "pikpak_history", "error": "存在未完成兑换任务，见历史处理报告。"})
+        result["ok"] = not result["errors"]
+        return result
 
     for source in _category_sources(settings, config, "pikpak消息"):
         try:

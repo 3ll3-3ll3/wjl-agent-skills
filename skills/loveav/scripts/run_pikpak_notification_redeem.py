@@ -175,6 +175,8 @@ def execute(
     runner: adapter.Runner = adapter._default_runner,
 ) -> dict[str, Any]:
     real_run = confirmation == adapter.REDEEM_CONFIRMATION
+    if real_run and private_sources[COLLECTION_KEY].get('collection_delivery') == 'native_forward':
+        raise RedeemError('已启用原消息收藏，请使用 run_pikpak_history_cycle.py；旧入口不能重组文本发送。')
     health = adapter.health_check(located, runner=runner, timeout=min(timeout, 30.0))
     if not health["compatible"] or not health["authorized"]:
         raise RedeemError("TG Exporter 未兼容或 Telegram 尚未登录。")

@@ -98,6 +98,16 @@ def keyword_key(value: str) -> str:
 
 
 def extract_keywords(text: str) -> list[str]:
+    catalog = re.search(r"以下是资源关键词[^\n]*[：:]?", text)
+    if catalog:
+        # 明确关键词目录中的行首标签逐项处理，避免把多标签目录当作歧义丢弃。
+        entries = []
+        for line in text[catalog.end():].splitlines():
+            match = HASHTAG_RE.match(line.strip())
+            if match:
+                entries.append(clean_keyword(match.group(1)))
+        if entries:
+            return list({keyword_key(value): value for value in entries if value}.values())
     candidates = [match.group(1) for match in KEYWORD_LABEL_RE.finditer(text)]
     candidates.extend(match.group(1) for match in REPLY_HASHTAG_RE.finditer(text))
 

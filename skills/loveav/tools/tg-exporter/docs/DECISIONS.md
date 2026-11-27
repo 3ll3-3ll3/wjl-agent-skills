@@ -25,6 +25,8 @@
 
 ## tgctl / daemon / write safety
 
+- **D-049 Accepted / 2026-10-09 用户授权的本地开发更新** — 原生 forward 扩展到照片/视频及完整 grouped_id 相册；补齐后仍受批次上限限制，拒绝受保护或不完整相册，回传目标消息 ID 供上层核验。不下载重传、不标已读、不建立后台自动监听，未知结果不重放。标签与群组策略只在 LoveAV 私人配置中管理，不进入通用后台。
+
 - **D-019 Accepted** — 先建设确定性本地 `tgctl` Core/CLI，不直接做 MCP。
 - **D-020 Accepted** — tgctl 复用同一用户 Session，不实现第二套登录；phone/OTP/2FA 仅 GUI。
 - **D-021 Historical compatibility** — v0.1.x direct GUI/tgctl 用 OS SessionLease；v0.2+ 正常路径由 daemon 单独持有 Session。

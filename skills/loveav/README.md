@@ -34,9 +34,11 @@ Twitter 和海角默认静默。没有明确点名时，即使说“全部功能
 - 四个前置工具统一接受 Telegram Desktop HTML/JSON、TXT、CSV、MD、LOG、多文件和粘贴文本；支持时间筛选、选择、查重和历史语义。
 - 单一 MissAV 主体库、Raindrop 官方/脚本 CSV 合并查重、规则包、TXT/CSV/JSON 输出，以及 v0.5.13 业务数据迁移契约。
 - Whos.tv 已解决答案：增量或指定页抓取脚本、油猴一键启动器、动态截止点、JSON 校验、四类 Markdown 和脚本归档。
-- PikPak 链接消息：动态读取 TG Exporter 中所有 `pikpak消息` 分类来源；精确来源内全部合法 PikPak URL 默认接受，发送者身份不参与筛选，并按来源分别生成 Raindrop CSV。
-- PikPak 通知关键词批量兑换：读取两个通知群当前未读，按关键词合并去重，逐个到提取群即时兑换，把唯一资源写入收藏群，并只在成功保存后安全确认来源已读。
-- PikPak 多来源资源归档：统一管理多个指定群组/频道，对每个来源读取全部可访问历史，独立建立本地唯一资源库、增量、快照和 Raindrop 导入 CSV，不下载媒体或修改 Telegram 状态。
+- PikPak 链接消息：已配置原帖收藏策略时按明确白名单读取，停用来源排除；合法资源自动入库并将原帖及完整相册收藏到已绑定目标，发送者身份不参与筛选。未配置该策略时兼容 `pikpak消息` 分类来源。
+- PikPak 通知关键词批量兑换：两个通知来源关键词合并去重，同一请求内发送并即时捕获回复；原帖收藏策略下转发机器人原始资源回复，不重组文本，不因原帖删除或转发失败而降级发送。
+- PikPak 多来源资源归档：各来源独立建立本地主库、增量、快照和 Raindrop 导入 CSV。自动接受策略下日常按历史扫描进度增量，明确要求所有历史时完整遍历，不受已读状态限制。原帖收藏只覆盖授权白名单，收藏群本身只归档，不能循环转发。
+- 写真标签收藏：按可调整的完整标签筛选已配置来源的未读原消息，保留完整相册，回读验证并用账本防重；不下载、不标已读，不纳入日常六功能的默认批次。
+- 秀人编号提取：严格按单条消息标签与编号语义识别，歧义单独待核对，正式输出只有数字、一行一个；目前搁置，不主动运行。
 - 123AV 的番号解析、页面证据和导出规则；收藏/关注等账号操作不启用。
 - Telegram Desktop 文件解析、消息规范化和时间筛选；用户明确要求时，可通过内嵌 TG Exporter 助手访问个人账号的会话历史与搜索。MissAV 自动候选取 TG Exporter 中全部 `av` 分类来源，并可按用户要求临时加入 `番号待提取` 未读；各来源合并生成脚本，并在能力可用且用户授权时分别确认本轮冻结范围已读。Skill 不在后台自动巡检。
 
@@ -53,7 +55,8 @@ Whos.tv 日常运行可安装 `tampermonkey-scripts` 仓库中的 `LoveAV Whos.t
 - Whos.tv 保持既有固定目录、状态与 Markdown 流程，不移动。
 - MissAV 只维护一个 `missav-library.csv` 主体库，并用行级标记记录“来自 Raindrop”和“来自 Skill 新增”。
 - 每批 MissAV 结果默认只保存可导入 Raindrop 的 CSV；番号、链接和浏览器脚本在对话中返回，不额外落盘。
-- 第六功能按每个 `pikpak消息` 来源分别生成其收藏夹的 Raindrop CSV；已有链接跳过，密码补全或冲突进入单独复核 CSV，不另建消息数据库。
+- 功能6/7/8启用自动接受后维护本地主库与独立扫描进度，不再只看未读。功能6主库位于 `pikpak-messages/<source_key>/current`；功能7维护兑换资源库和执行账本；功能8各群独立归档。已有库不因本轮缺失而删除。
+- 原帖收藏账本位于 `pikpak-collection/forward-ledger.json`，与本地主库、扫描进度及 Raindrop 导入状态分别管理。转发成功必须有目标回读证据；导出 CSV 不等于已导入 Raindrop。
 - PikPak 多来源资源归档对每个来源读取全部可访问历史，只保存含 PikPak URL 的资源帖；每个来源独立使用固定 `current` 主库、按日期时间保存的 `updates` 增量和更新前 `snapshots`，并单向生成 Raindrop CSV，不下载图片，也不支持 Raindrop 导出回灌本地主库。
 - 主体库、批次 CSV 和私人备份可由用户自行使用 Google Drive 同步，但不得提交 GitHub。
 
@@ -76,7 +79,7 @@ Skill 决定流程、规则和输出；完整 TG Exporter 源码作为本地读�
 第七功能可以这样调用：
 
 ```text
-用 LoveAV 处理两个 PikPak 通知群当前未读：交集关键词只兑换一次，把每个资源保存到 pikpak链接收藏，成功后再确认来源已读。
+用 LoveAV 按配置增量处理两个 PikPak 通知群：交集关键词只兑换一次，将机器人原始资源回复转发到已绑定收藏群，保存成功后按已授权范围确认已读。
 ```
 
 它与 Svip 功能不同：Svip 直接提取已有链接；第七功能先从通知中取得关键词，再到资源群兑换链接。完整冻结、去重、即时捕获和已读语义见 `references/pikpak-notification-redeem.md`。
@@ -91,7 +94,7 @@ Skill 决定流程、规则和输出；完整 TG Exporter 源码作为本地读�
 
 第八功能只归档消息正文、caption、富文本或公开 URL 按钮中已经存在的 PikPak 直链。只有 Bot start 按钮而没有 PikPak 直链的来源会被跳过；LoveAV 不发送 Bot 命令，也不追踪 Bot 返回的第二个 Telegram 频道。
 
-当用户明确要求“一次处理全部当前未读，并在各来源成功后标已读”时，LoveAV 使用 `scripts/run_confirmed_unread_cycle.py` 统一冻结和处理 MissAV、Bad.news、第六功能与第八功能。海角默认跳过，只有用户明确点名后才传入 `--include-haijiao`；Twitter 与 Whos.tv 网站流程不属于该批处理器。它需要精确确认词 `MARK_READ_AFTER_PROCESSING`，并在私人数据目录的 `reports/unread-cycles/` 保存不含消息正文的运行报告。
+已授权的批量 Telegram 工作使用 `scripts/run_confirmed_unread_cycle.py`；启用自动接受策略后，功能6/7/8由它路由到 `run_pikpak_history_cycle.py`，不能再重复运行旧的未读执行器。MissAV、Bad.news 保持未读范围；功能6/7/8按独立历史进度读取，未读快照只用于已授权的处理后已读。海角只有明确点名才运行；Twitter 和 Whos.tv 网站流程不属于该执行器。批次报告保存在私人数据目录，不含无关聊天原文。
 
 如果要单独检查适配器：
 
@@ -100,16 +103,16 @@ python scripts/tg_exporter_adapter.py health
 python scripts/tg_exporter_adapter.py history --chat <ref> --total-limit 1000
 ```
 
-适配器普通模式默认不保存原始消息，不发送、不下载媒体。第六功能仍默认只读；MissAV 候选来源按 `references/missav-telegram-sources.md` 处理。LoveAV 内嵌 v0.3.3 开发版已有冻结未读和精确已读能力；实际可执行性以 health capability 为准。第六功能的主结果可在目标群唯一确认、dry-run 预览和用户最终确认后，通过 Telegram 真转发保留原消息内容和媒体。
+适配器普通读取不保存原始消息，不发送、不下载媒体。业务执行的授权以专项规则和私人策略为准；原帖收藏策略下必须先检查实际在线 capability、目标身份和原生预览，再转发并回读核验。没有该策略时，原消息转发仍需另行确认。MissAV 候选来源按 `references/missav-telegram-sources.md` 处理。
 
 ## 版本与边界
 
-规则基线：Windows `missav-manager` v0.5.13（稳定提交 `4e2aad0`）。123AV 和 Telegram 的联网部分仅作为兼容参考，不属于当前启用范围；当前默认不联网、不自动标记已读、不直写 Raindrop。
+规则基线：Windows `missav-manager` v0.5.13（稳定提交 `4e2aad0`）。默认手动解析不联网；已配置且用户明确调用的 Telegram 工作流可使用内嵌适配器。123AV 账号操作与 Raindrop 远程写入不因本地导出或 Telegram 授权而自动启用。
 
 当前八个主功能是：MissAV、Twitter、Bad.news、海角、Whos.tv 已解决答案、PikPak 链接消息、PikPak 通知关键词批量兑换、PikPak 多来源资源归档。
 
-PikPak 链接消息消费 `tgctl` 结构化 JSON，逐一校验 TG Exporter 中的 `pikpak消息` 分类来源并提取全部合法 URL，完成密码绑定、完整消息输出、Raindrop 去重与六列 CSV 生成；发送者身份只作为上下文，不影响筛选。Svip 是现有来源之一；该功能还可在受确认保护的流程中把选中的原消息转发到收藏群。
+PikPak 链接消息消费 `tgctl` 结构化数据，提取合法 URL、绑定密码、按来源归档及生成六列 Raindrop CSV；发送者身份不影响筛选。来源白名单、排除、原帖收藏与授权优先级见 `references/pikpak-native-collection.md`。
 
-PikPak 通知关键词批量兑换是独立的第七个主功能。确定性计划器与 `scripts/run_pikpak_notification_redeem.py` 已组成完整执行链：冻结两群未读、交集去重、同请求发送即时捕获、收藏去重与成功后已读。默认只生成预览；真实执行需精确确认词 `RUN_PIKPAK_REDEEM`。任一写入结果不确定时停止且不确认来源已读。
+PikPak 通知关键词批量兑换是独立的第七个主功能。日常使用统一历史执行器完成关键词去重、同请求发送即时捕获、原帖收藏与回读核验。已配置自动接受和原帖收藏策略时，调用即按限定授权执行，不重复要求逐批确认；旧 `run_pikpak_notification_redeem.py` 入口不能在原帖策略下重组文本发送。写入结果未知时停止且不确认来源已读。
 
 PikPak 多来源资源归档是第八个主功能。它的脚本、规则、测试和运行入口全部位于 LoveAV 内，每个来源单独建库，以后可继续向私人来源索引追加新群组。

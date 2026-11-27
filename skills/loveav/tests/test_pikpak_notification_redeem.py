@@ -121,6 +121,12 @@ def test_same_message_row_is_not_processed_twice() -> None:
     assert plan["summary"]["unique_keywords"] == 1
 
 
+def test_explicit_pinned_keyword_catalog_is_not_discarded():
+    text = "指南：例如 #Sample\n以下是资源关键词(长按标签即可复制)：\n#Alpha 82V\n#Beta 10V\n#Alpha 82V"
+    assert MODULE.extract_keywords(text) == ["Alpha", "Beta"]
+    assert MODULE.extract_keywords("可能是 #Alpha，也可能是 #Beta") == []
+
+
 def test_ack_policy_never_allows_ack_before_save() -> None:
     plan = MODULE.build_plan([("a", [row(-1001, 1, "回复关键词：#demo")])])
 
