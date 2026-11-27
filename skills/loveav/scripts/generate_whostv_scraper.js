@@ -64,8 +64,10 @@ function buildConsoleScript(config) {
   const startedAt = Date.now();
   const entries = [];
   const ignoredNonAnswerCards = [];
-  const seenUrls = new Set();
+  const seenPostPaths = new Set();
   const seenPageSignatures = new Map();
+  let previousPagePaths = [];
+  let overlapSkipped = 0;
   let pagesRequested = 0;
   let pagesProcessed = 0;
   let activeController = null;
@@ -481,26 +483,27 @@ function buildConsoleScript(config) {
     }
   };
   let stopFound = CONFIG.mode !== 'incremental';
-  const append = (row, page) => {
-    if (seenUrls.has(row.url)) {
-      throw new Error('第 ' + page + ' 页未取得分页进展：发现重复帖子 URL ' + row.url + '，停止且不保存。');
-    }
-    seenUrls.add(row.url);
-    entries.push(row);
-  };
-
   const shortTitle = (title) => {
     const normalized = String(title || '').replace(/\s+/g, ' ').trim();
     return normalized.length > 48 ? normalized.slice(0, 47) + '…' : normalized;
   };
   const rowPath = (row) => new URL(row.url).pathname.replace(/\/$/, '');
+  const boundaryOverlap = (previous, current, limit) => {
+    for (let size = Math.min(previous.length, limit); size > 0; size -= 1) {
+      if (current.slice(0, size).every((pathname, index) => pathname === previous[previous.length - size + index])) {
+        return size;
+      }
+    }
+    return 0;
+  };
   const processPage = async (page, stopAtCutoff) => {
     throwIfCancelled();
     const pageStartedAt = Date.now();
     const fetched = await fetchPage(page);
     const parsed = parsePage(fetched.html, page, fetched.pageUrl);
     throwIfCancelled();
-    const signature = parsed.rows.map((row) => rowPath(row)).join('\n');
+    const paths = parsed.rows.map(rowPath);
+    const signature = paths.join('\n');
     const repeatedFromPage = seenPageSignatures.get(signature);
     if (repeatedFromPage !== undefined) {
       throw new Error(
@@ -511,17 +514,24 @@ function buildConsoleScript(config) {
     seenPageSignatures.set(signature, page);
     ignoredNonAnswerCards.push(...parsed.ignored);
     const cutoffIndex = stopAtCutoff ? parsed.rows.findIndex((row) => rowPath(row) === CONFIG.cutoffPath) : -1;
-    const rowsBeforeStop = cutoffIndex >= 0 ? parsed.rows.slice(0, cutoffIndex) : parsed.rows;
-    if (rowsBeforeStop.length && rowsBeforeStop.every((row) => seenUrls.has(row.url))) {
+    const endIndex = cutoffIndex >= 0 ? cutoffIndex : paths.length;
+    if (cutoffIndex < 0 && paths.every((pathname) => seenPostPaths.has(pathname))) {
       throw new Error(
         '第 ' + page + ' 页没有带来新记录：该页待收录帖子 URL 全部已在前页出现，分页没有进展，停止且不保存。'
       );
+    }
+    // 只跳过上一页尾部和本页开头完全匹配的连续帖子。
+    const overlapping = boundaryOverlap(previousPagePaths, paths, endIndex);
+    if (overlapping) {
+      overlapSkipped += overlapping;
+      console.log('[Whos.tv] 第 ' + page + ' 页：跳过与上一页尾部重叠的 ' + overlapping + ' 条帖子。');
     }
     let acceptedOnPage = 0;
     let foundCutoffOnPage = false;
     for (const [index, row] of parsed.rows.entries()) {
       throwIfCancelled();
-      const pathname = rowPath(row);
+      if (index < overlapping) continue;
+      const pathname = paths[index];
       if (stopAtCutoff && pathname === CONFIG.cutoffPath) {
         foundCutoffOnPage = true;
         stopFound = true;
@@ -531,7 +541,11 @@ function buildConsoleScript(config) {
         );
         break;
       }
-      append(row, page);
+      if (seenPostPaths.has(pathname)) {
+        throw new Error('第 ' + page + ' 页未取得分页进展：发现重复帖子 URL ' + row.url + '，停止且不保存。');
+      }
+      seenPostPaths.add(pathname);
+      entries.push(row);
       acceptedOnPage += 1;
       console.log(
         '[Whos.tv] 第 ' + page + ' 页 ' + (index + 1) + '/' + parsed.rows.length +
@@ -539,9 +553,11 @@ function buildConsoleScript(config) {
       );
     }
     pagesProcessed += 1;
+    previousPagePaths = paths;
     console.log('[Whos.tv] 第 ' + page + ' 页：完成', {
       extracted: parsed.rows.length,
       accepted: acceptedOnPage,
+      overlapSkipped: overlapping,
       ignored: parsed.ignored.length,
       cumulative: entries.length,
       cutoffFound: foundCutoffOnPage,
@@ -580,6 +596,7 @@ function buildConsoleScript(config) {
     pageStart: CONFIG.fromPage,
     pageEnd: Math.max(...entries.map((entry) => entry.page)),
     ignoredNonAnswerCards,
+    overlapSkipped,
     entries,
   };
   const content = JSON.stringify(payload, null, 2);
@@ -615,6 +632,7 @@ function buildConsoleScript(config) {
   console.log('[Whos.tv] 抓取完成', {
     count: entries.length,
     pages: pagesProcessed,
+    overlapSkipped,
     durationMs: elapsedMs(),
     ignoredNonAnswerCards: ignoredNonAnswerCards.length,
     first: entries[0].url,
@@ -632,6 +650,7 @@ function buildConsoleScript(config) {
       reason: error?.message || String(error),
       pagesRequested,
       pagesProcessed,
+      overlapSkipped,
       count: entries.length,
       durationMs: elapsedMs(),
       saved: false,
@@ -652,6 +671,7 @@ function buildConsoleScript(config) {
       status: finalStatus,
       pagesRequested,
       pagesProcessed,
+      overlapSkipped,
       count: entries.length,
       durationMs: elapsedMs(),
       saved,

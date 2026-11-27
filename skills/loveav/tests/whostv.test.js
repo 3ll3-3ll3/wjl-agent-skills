@@ -415,6 +415,88 @@ test("generated scraper rejects a repeated pagination response without saving", 
   assert.equal(finalReport.pagesProcessed, 1);
 });
 
+test("generated scraper keeps collecting after an exact boundary overlap and stops before the cutoff", async (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "whostv-runtime-overlap-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const state = path.join(temp, "state.json");
+  writeJson(state, { cutoffPath: "/helps/90" });
+  const stateBefore = fs.readFileSync(state, "utf8");
+  const generated = run(generator, ["--incremental", "--directory", temp, "--state", state, "--delay", "200"]);
+  assert.equal(generated.status, 0, generated.stderr);
+  const script = fs.readFileSync(JSON.parse(generated.stdout).scriptFile, "utf8");
+  const card = (id) => fakeArticle({ href: "/helps/" + id, title: "Fixture " + id, answer: "ABC-123" });
+  const options = {
+    pages: { 1: [103, 102, 101].map(card), 2: [102, 101, 100, 99].map(card), 3: [99, 90, 89].map(card) },
+    setTimeout(callback, delay) { if (delay === 200) queueMicrotask(callback); return 1; },
+  };
+  const harness = scraperHarness(script, [], options);
+  await harness.run();
+  const payload = JSON.parse(harness.savedContent());
+  assert.deepEqual(payload.entries.map((row) => new URL(row.url).pathname), [103, 102, 101, 100, 99].map(id => "/helps/" + id));
+  assert.deepEqual(payload.entries.map((row) => row.page), [1, 1, 1, 2, 2]);
+  assert.equal(payload.overlapSkipped, 3);
+  assert.equal(payload.pagesFetched, 3);
+  assert.equal(payload.stopFound, true);
+  assert.equal(harness.requests.length, 3);
+  assert.equal(fs.readFileSync(state, "utf8"), stateBefore);
+});
+
+test("generated scraper refuses duplicates away from the preceding page boundary", async (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "whostv-runtime-off-boundary-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const state = path.join(temp, "state.json");
+  writeJson(state, { cutoffPath: "/helps/90" });
+  const generated = run(generator, ["--pages", "2", "--directory", temp, "--state", state, "--delay", "200"]);
+  assert.equal(generated.status, 0, generated.stderr);
+  const script = fs.readFileSync(JSON.parse(generated.stdout).scriptFile, "utf8");
+  const card = (id) => fakeArticle({ href: "/helps/" + id, title: "Fixture " + id, answer: "ABC-123" });
+  for (const second of [[102, 100], [101, 100, 103], [101, 100, 100]]) {
+    const harness = scraperHarness(script, [], {
+      pages: { 1: [103, 102, 101].map(card), 2: second.map(card) },
+      setTimeout(callback, delay) { if (delay === 200) queueMicrotask(callback); return 1; },
+    });
+    await assert.rejects(harness.run(), /发现重复帖子 URL/);
+    assert.equal(harness.savedFiles.length, 0);
+  }
+  const variant = scraperHarness(script, [], {
+    pages: { 1: [103, 102, 101].map(card), 2: [card(101), card(100),
+      fakeArticle({ href: "/helps/103/?ref=page", title: "Fixture 103", answer: "ABC-123" })] },
+    setTimeout(callback, delay) { if (delay === 200) queueMicrotask(callback); return 1; },
+  });
+  await assert.rejects(variant.run(), /发现重复帖子 URL/);
+  assert.equal(variant.savedFiles.length, 0);
+});
+
+test("generated scraper replays the page 163 to 164 boundary with 2445 accepted records", async (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "whostv-runtime-page-164-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const state = path.join(temp, "state.json");
+  writeJson(state, { cutoffPath: "/helps/13992" });
+  const stateBefore = fs.readFileSync(state, "utf8");
+  const generated = run(generator, ["--incremental", "--directory", temp, "--state", state, "--delay", "200"]);
+  assert.equal(generated.status, 0, generated.stderr);
+  const script = fs.readFileSync(JSON.parse(generated.stdout).scriptFile, "utf8");
+  const card = (id) => fakeArticle({ href: "/helps/" + id, title: "Fixture " + id, answer: "ABC-123" });
+  const pages = Object.fromEntries(Array.from({ length: 163 }, (_, page) => [page + 1,
+    Array.from({ length: 15 }, (_, index) => card(20992 - page * 15 - index)),
+  ]));
+  // 末三条为模拟数据，用于验证重叠之后仍可收录并命中截止点。
+  pages[164] = [18548, 18547, 13992, 13991].map(card);
+  const harness = scraperHarness(script, [], {
+    pages,
+    setTimeout(callback, delay) { if (delay === 200) queueMicrotask(callback); return 1; },
+  });
+  await harness.run();
+  const payload = JSON.parse(harness.savedContent());
+  assert.equal(payload.pagesFetched, 164);
+  assert.equal(payload.overlapSkipped, 1);
+  assert.equal(payload.count, 2446);
+  assert.deepEqual(payload.entries.slice(-2).map((row) => [new URL(row.url).pathname, row.page]),
+    [["/helps/18548", 163], ["/helps/18547", 164]]);
+  assert.equal(payload.stopFound, true);
+  assert.equal(fs.readFileSync(state, "utf8"), stateBefore);
+});
+
 test("generated scraper rejects pagination with no new records even when order changes", async (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "whostv-runtime-no-progress-"));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
