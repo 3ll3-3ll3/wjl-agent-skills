@@ -88,6 +88,16 @@ node scripts/organize_whos_answers.js <JSON路径>
 
 整理器接受普通数组，或带 `entries` 的对象。对象必须有与 `entries.length` 相等的 `count`。它验证必需字段、连续页码、空答案、重复 URL和增量截止点，并输出总数、页码范围、第一条、最后一条、空答案数和重复数；任一校验失败都不生成最终 Markdown，也不更新状态。
 
+## 收藏答案中的 PikPak 链接
+
+Markdown 和截止状态落盘后，用同一批原始 JSON 的 `answer` 字段提取链接，覆盖全部答案。按规范链接去重并保留首次出现顺序。每个链接发一条 Telegram 消息，含 PikPak 链接、答案里能可靠识别的密码及 Whos.tv 原帖链接。密码冲突时列出候选。目标群从私人 `pikpak-collection-policy.json` 和 `telegram-sources.json` 解析并校验。
+
+```powershell
+python scripts/collect_whostv_pikpak.py --send
+```
+
+执行器用 Whos.tv 状态中的 `updatedFrom` 和 `lastProcessedDate` 绑定已整理的 JSON、Markdown 与截止点。已经整理的批次可直接执行本步骤。省略 `--send` 可查看计划数量。发送后按目标消息 ID 回读并比对内容。收藏失败时保留已完成的 Markdown 和截止点，下次可对同一批继续核验和发送。未知写入结果需先核对收藏群。结束时报告本批链接总数、回读成功数和剩余数，并列出 Markdown 及 `LoveAV-Data/reports/whostv/` 的收藏报告。回执保存于 `LoveAV-Data/pikpak-collection/whostv/`。
+
 ## 四类输出
 
 先从答案中移除 http/https URL，再识别番号。`magnet:` 和 `ed2k:` 不算访问链接。支持 `ABC-123`、`FC2-PPV-123456`、`FC2 PPV 123456`、`030515-821`、`4149-PPV043` 等形式。

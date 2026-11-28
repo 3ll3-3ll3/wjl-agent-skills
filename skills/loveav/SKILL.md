@@ -2,7 +2,7 @@
 name: loveav
 description: 使用 LoveAV 工作台处理 Telegram 导出、粘贴文本、按标签筛选原消息与相册转发、秀人网编号提取、MissAV 主体库、PikPak 资源统一云端收藏、PikPak 通知关键词批量兑换、v0.5.13 兼容过滤规则、自适应规则复核以及 Whos.tv 已解决答案。
 metadata:
-  version: "2026.11.27"
+  version: "2026.11.28"
 ---
 
 # 目标
@@ -221,7 +221,7 @@ MissAV 基线过滤结束后，必须再检查被基线遗漏但形状、来源�
 - **MissAV**：番号列表与 URL 列表分开；默认长期落盘仅保存本批最终 Raindrop 导入 CSV，浏览器脚本在对话代码块中返回；
 - **Twitter**：创作者/handle 列表与主页 URL 列表分开；
 - **Bad.news、海角**：输出规范化后的直达帖子 URL；其中 Bad.news 的可复制链接列表每个代码块最多 25 条，超过 25 条时按原始顺序依次拆分为多个代码块，不得省略链接；
-- **Whos.tv**：先校验 JSON，再按固定四类生成 Markdown；
+- **Whos.tv**：先校验 JSON，再按固定四类生成 Markdown，随后把答案里的 PikPak 链接逐条保存到已绑定的 Telegram 收藏群；
 - **PikPak 直链消息**：白名单来源中合法 PikPak URL 自动保存到绑定收藏群，并回读对应目标消息；受保护内容文字重发时附原帖链接，媒体不复制；
 - **PikPak 多来源云端补发**：第八功能补发指定受保护群中的资源帖，按来源消息或完整相册防重；不再建立本地主库和 Raindrop CSV；
 - **PikPak 通知关键词批量兑换**：两个通知群当前未读关键词先合并去重，再逐个到提取群兑换；每个唯一资源以“标题、链接、密码”一条消息写入当前收藏群；只有已兑换并成功保存的来源范围才确认已读；
@@ -303,6 +303,8 @@ Whos.tv 抓取完成的 JSON 自动保存到 `E:\Desktop\codex项目\whostv-curr
 ```powershell
 node scripts/organize_whos_answers.js <JSON路径>
 ```
+
+Markdown 写入并更新 Whos.tv 状态后，接着运行 `python scripts/collect_whostv_pikpak.py --send`，把该批答案中的 PikPak 链接一条一个发到私人策略绑定的收藏群并回读核验。已整理的批次直接继续收藏步骤。链接去重、密码、来源以及失败恢复见 `references/whostv-solved-answers.md`。
 
 只有校验成功才能信任输出。校验失败时：
 
