@@ -161,6 +161,14 @@ async def run(args):
 
     async def send(text):
         if proxy is not None:
+            if "send.capture" in health.get("capabilities", []):
+                # 复用后台已解析的群身份，单条发送不必重复枚举整个会话列表。
+                reply = await proxy.ipc.request("send.capture", {
+                    "destination_chat": chat, "text": text, "dry_run": False,
+                    "first_reply_timeout_seconds": 0.1, "settle_seconds": 0.1,
+                    "max_messages": 1, "url_domain": resources.TARGET_DOMAIN,
+                }, side_effect_after_send=True, retry_read_once=False)
+                return {**reply, "message_id": reply.get("sent_message_id")}
             return await proxy.ipc.request("send", {"destination_chat": chat, "text": text, "dry_run": False},
                                            side_effect_after_send=True, retry_read_once=False)
         return adapter.send_text(located, destination_chat=chat, text=text,
