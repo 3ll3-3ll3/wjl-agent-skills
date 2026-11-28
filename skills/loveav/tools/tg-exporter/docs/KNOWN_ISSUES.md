@@ -38,6 +38,14 @@ export/read-ack 复用同一 upper；post-snapshot 新消息不进入本轮；ex
 
 **RESOLVED in automated v0.3.1 validation; real sender before/after aggregate waived/unverified for this release.** Sender 使用 Telegram peer fields，不从正文/昵称猜；actual sender 与 forward_origin 分开；unknown 有 unknown_reason；owner visibility 更细；bounded `--regex` 已实现并进入 cursor binding/package smoke。
 
+## KI-005 — 本地打包混入第三方 ICU 导致 QtWidgets 无法导入
+
+2026-10-09 本地构建发现：PyInstaller 从 PATH 中的 Poppler 收集了 `icuuc.dll`，
+其版本化导出与 Qt 所需的 Windows ICU 不兼容，启动时报“找不到指定的程序”。
+源码环境正常不代表冻结 EXE 可用。使用 `tgctl.spec` 排除第三方 ICU，保留
+Windows 系统依赖，并统一随附 VC 运行库后，独立 EXE 的导入、搜索和相册
+转发 smoke 全部通过。此为本地开发构建修复，不是历史 Release 状态变更。
+
 ## Historical regression knowledge
 
 后续修改相邻代码必须保留：qasync no nested blocking modal；packaged UTF-8 `SESSION_BUSY` native exit 8；migration cursor no duplicate/gap；logical/source identity；zero-current-unread empty JSON；proxy safe label 不含 username/password/query；domain/regex packaged smoke。

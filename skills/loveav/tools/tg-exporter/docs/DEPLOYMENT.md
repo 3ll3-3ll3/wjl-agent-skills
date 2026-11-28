@@ -87,3 +87,21 @@ release notes match behavior
 ## 8. No cloud deployment
 
 不要为当前项目创建 Cloudflare Worker、VPS、Web API、remote DB、Windows Service 或 24/7 server。daemon 是本机按需用户态进程，不是云服务。
+
+## 9. 内嵌开发版 tgctl 本地构建
+
+在本目录的已配置虚拟环境中运行 `python -m PyInstaller --noconfirm tgctl.spec`。
+spec 排除构建机 PATH 中可能混入的第三方 ICU，Qt 使用 Windows 系统 ICU；
+不要直接改回自动收集所有同名 DLL 的命令。替换本机入口前必须验证新 EXE：
+
+```powershell
+dist\tgctl.exe --smoke-test
+dist\tgctl.exe --smoke-test-search-filters
+dist\tgctl.exe --smoke-test-forwarding
+dist\tgctl.exe version --json
+```
+
+只有用户授权后才能切换共享 daemon；先确认无活跃导出、排队任务或 GUI
+占用，再正常关闭旧进程。保留旧二进制和工具路径配置备份，不改登录凭据
+或 Session。新后台启动后检查实际在线 capability，不能仅凭 CLI 版本号
+宣称升级成功。此流程不创建 Release、Git tag 或修改历史发布资产。

@@ -21,6 +21,7 @@ build/
 dist/
 candidate-assets/
 *.spec
+!tgctl.spec
 *.egg-info/
 
 # IDE / OS
