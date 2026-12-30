@@ -2,7 +2,7 @@
 name: loveav
 description: 使用 LoveAV 工作台处理 Telegram 导出、粘贴文本、按标签筛选原消息与相册转发、秀人网编号提取、MissAV 主体库、PikPak 资源统一云端收藏、PikPak 通知关键词批量兑换、v0.5.13 兼容过滤规则、自适应规则复核以及 Whos.tv 已解决答案。
 metadata:
-  version: "2026.11.28"
+  version: "2026.12.30"
 ---
 
 # 目标
@@ -118,9 +118,9 @@ PikPak 通知关键词批量兑换是第七个主功能，使用两个私人配�
 
 用户明确要求直接读取 Telegram 时，优先通过 `scripts/tg_exporter_adapter.py` 自动定位并调用 `tgctl.exe`。先执行健康检查，再按用户要求的总数量自动分页；不得让用户手动拼接各页。任何后续页失败都必须报告部分失败，不能把已取到的前几页声称为完整结果。未明确要求联网读取时，继续使用默认手动输入模式。
 
-MissAV 直接读取 Telegram 时还必须读取 `references/missav-telegram-sources.md`。`番号待提取` 默认只按用户当次提供的消息位置或时间边界处理；用户明确把它纳入本轮未读批次时可读取其冻结未读范围。其他候选来源以 TG Exporter 当前分类为 `av` 的群组为准，并用私人配置中的稳定 `chat_id` 复核。各来源结果合并去重后生成一个脚本，并保留逐来源统计。只有某来源已完整读取、过滤并形成经过校验的脚本结果，才可按该来源冻结上界标记已读；失败来源不得确认，快照后新消息必须留到下一轮。
+MissAV 直接读取 Telegram 时还必须读取 `references/missav-telegram-sources.md`。`番号待提取` 每次日常运行都按原始发布时间增量读取，包含已读消息，默认不改变该群已读状态。仅在用户指定范围时单独回查，回查不推进日常进度。日常批处理不得用旧的六群参数排除该来源。其他候选来源以 TG Exporter 当前分类为 `av` 的群组为准，并用私人配置中的稳定 `chat_id` 复核。各来源结果合并去重后生成一个脚本，并保留逐来源统计。只有某来源已完整读取、过滤并形成经过校验的脚本结果，才可按该来源冻结上界标记已读；失败来源不得确认，快照后新消息必须留到下一轮。
 
-用户表达要使用 MissAV、但没有给齐来源、范围或处理方式时，必须读取 `references/missav-conversation-workflow.md` 并启动对话式操作面板。一次只询问当前真正需要的选择，已经明确的信息不重复询问；若请求已完整则直接执行。默认预设是“全部 `av` 分类候选当前未读 + 排除主体库已有番号 + 生成一个合并脚本 + 成功来源按冻结上界标已读”。
+用户表达要使用 MissAV、但没有给齐来源、范围或处理方式时，必须读取 `references/missav-conversation-workflow.md` 并启动对话式操作面板。一次只询问当前真正需要的选择，已经明确的信息不重复询问；若请求已完整则直接执行。默认预设是“番号待提取按发布时间增量 + 全部 `av` 分类候选当前未读 + 排除主体库已有番号 + 生成一个合并脚本 + 成功来源按冻结上界标已读”。
 
 ## 预览与来源绑定
 
@@ -467,7 +467,7 @@ UI 必须调用同一套宿主操作和规则，不能维护第二套业务实�
 - `references/data-contract.md`：长期数据边界、写入、迁移、同步和隐私字段；
 - `references/curated-library.md`：MissAV 唯一主体库、两种 Raindrop CSV、目录过滤、查重和原子合并；
 - `references/missav-browser-script.md`：正式主体库女优 Tag 派生、双层黑名单注入和原版脚本生成；
-- `references/missav-telegram-sources.md`：MissAV 手动范围群、动态 `av` 分类候选、合并处理和逐群已读确认；
+- `references/missav-telegram-sources.md`：MissAV 时间增量群、动态 `av` 分类候选、合并处理和逐群已读确认；
 - `references/missav-conversation-workflow.md`：无图形界面时的 MissAV 来源、范围、查重、输出和已读对话选择；
 - `references/legacy-parity.md`：v0.5.13 兼容能力对照；
 - `references/v0513-feature-map.md`：旧版功能映射；

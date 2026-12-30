@@ -301,6 +301,50 @@ def _category_sources(
     return result
 
 
+def _published_time(value):
+    dt = datetime.fromisoformat(value)
+    if dt.tzinfo is None:
+        raise CycleError("消息发布时间必须带时区")
+    return dt.astimezone(ZoneInfo("Asia/Shanghai"))
+
+
+def _published_batch(located, source, path, now):
+    chat = str(source["chat_id"])
+    start = (_published_time(source["start_date"]), int(source["start_message_id"]))
+    state = _load_json(path) if path.exists() else None
+    if state is not None and state.get("chat_id") != chat:
+        raise CycleError("时间进度与来源群不一致")
+    last = (_published_time(state["date"]), int(state["message_id"])) if state is not None else None
+    since = (last or start)[0]
+    # Telegram 发布时间精确到秒。保留当前未结束的一秒给下一轮。
+    until = now.replace(microsecond=0)
+    if since >= until:
+        raise CycleError("发布时间边界无效，请检查系统时间和进度")
+    page = adapter.collect_pages(located, mode="history", query={
+        "chat": chat, "since": since.isoformat(), "until": until.isoformat()
+    }, total_limit=500000, timeout=180)
+    if not page.get("complete") or not page.get("source_exhausted") or page.get("identity_missing"):
+        raise CycleError("时间增量分页不完整，保留原进度")
+    selected = []
+    for item in page["items"]:
+        if str(item.get("source_chat_id", item.get("chat_id"))) != chat:
+            raise CycleError("时间增量返回了其他群的消息")
+        key = (_published_time(item["date"]), int(item["message_id"]))
+        if key >= start and key[0] < until and (last is None or key > last):
+            selected.append((key, item))
+    selected.sort(key=lambda pair: pair[0])
+    items = [item for _, item in selected]
+    cursor = selected[-1][0] if selected else last
+    return {"items": items, "count": len(items), "unread_count": None,
+            "lower": (last or start)[1], "upper": cursor[1] if cursor else None,
+            "published": {"since": since.isoformat(), "until_exclusive": until.isoformat(),
+                          "first_run": last is None, "pages": page["pages"],
+                          "first_id": items[0]["message_id"] if items else None,
+                          "first_date": selected[0][0][0].isoformat() if items else None,
+                          "cursor": {"chat_id": chat, "date": cursor[0].isoformat(),
+                                     "message_id": cursor[1]} if cursor else None}}
+
+
 def _collect(located: adapter.LocatedTgctl, source: dict[str, Any]) -> dict[str, Any]:
     return adapter.collect_unread_snapshot(located, chat=str(source["chat_id"]), page_size=500, timeout=180.0)
 
@@ -457,9 +501,11 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
                 seen_codes.add(key)
                 seed_codes.append(code)
                 all_codes.append(code)
+    checkpoint = args.data_root / "missav/state/missav_manual.json"
     for source in missav_sources:
         try:
-            snapshot = _collect(located, source)
+            snapshot = (_published_batch(located, source, checkpoint, now)
+                        if source["source_key"] == "missav_manual" else _collect(located, source))
             missav_snapshots.append((source, snapshot))
             codes = extract_missav_codes(snapshot["items"])
             potential_codes = extract_missav_potential_codes(snapshot["items"], codes)
@@ -498,8 +544,21 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
             )),
             "script": script_report,
         }
+        if new_codes and _codes_from_browser_script(missav_output) != new_codes:
+            raise CycleError("合并脚本回读与番号列表不符，保留未读和时间进度")
         for source, snapshot in missav_snapshots:
-            result["missav"][source["source_key"]]["ack"] = _ack(located, snapshot)
+            info = result["missav"][source["source_key"]]
+            if "published" in snapshot:
+                info["published"] = snapshot["published"]
+                info["ack"] = {"confirmed": False, "reason": "published_incremental"}
+                if snapshot["count"]:
+                    receipt = args.data_root / "missav/results" / f"{day}_unread-cycle" / f"{stamp}_published.json"
+                    info["receipt"] = str(receipt)
+                    _atomic_text(receipt, json.dumps({"source": info, "summary": result["missav"]["summary"]},
+                                                    ensure_ascii=False, indent=2))
+                    _atomic_text(checkpoint, json.dumps(snapshot["published"]["cursor"], indent=2))
+            else:
+                info["ack"] = _ack(located, snapshot)
 
     if args.only_missav:
         result["ok"] = not result["errors"]
@@ -626,7 +685,7 @@ def parser() -> argparse.ArgumentParser:
     value.add_argument("--tgctl")
     value.add_argument("--missav-library", type=Path, default=root / "missav" / "library" / "missav-library.csv")
     value.add_argument("--include-haijiao", action="store_true", help="用户明确点名海角时才启用；默认静默跳过")
-    value.add_argument("--only-missav", action="store_true", help="只运行 MissAV 未读处理，不触碰其他功能")
+    value.add_argument("--only-missav", action="store_true", help="只运行 MissAV 未读和发布时间增量处理，不触碰其他功能")
     value.add_argument("--missav-source-key", action="append", default=[], help="只处理指定私人 MissAV 来源键；可重复")
     value.add_argument("--merge-missav-script", action="append", type=Path, default=[], help="把既有浏览器脚本中的番号合并进本轮；可重复")
     value.add_argument("--report", type=Path, help="可选脱敏运行报告；默认写入私人数据目录 reports/unread-cycles")

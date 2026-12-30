@@ -135,3 +135,73 @@ class TestConfirmedUnreadCycle(unittest.TestCase):
         for case in cases:
             with self.subTest(case=case.__name__):
                 case()
+
+
+class TestPublishedHistory:
+    def test_published_history_boundary_and_resume(self, tmp_path, monkeypatch):
+        source = {"chat_id": "-10", "start_date": "2026-01-01T08:00:00+08:00", "start_message_id": 5}
+        path = tmp_path / "cursor.json"
+        now = MODULE.datetime.fromisoformat("2026-01-01T08:00:02.600+08:00")
+        calls = []
+        def fetch(loc, **kw):
+            calls.append(kw)
+            return {"complete": True, "source_exhausted": True, "pages": 2,
+                    "items": [{"message_id": mid, "chat_id": -10, "date": f"2026-01-01T00:00:0{sec}+00:00"}
+                              for mid, sec in [(8, 2), (7, 1), (6, 0), (5, 0), (4, 0)]]}
+        monkeypatch.setattr(MODULE.adapter, "collect_pages", fetch)
+        first = MODULE._published_batch(None, source, path, now)
+        assert [m["message_id"] for m in first["items"]] == [5, 6, 7]
+        assert not path.exists()
+        assert calls[0]["mode"] == "history"
+        assert calls[0]["query"]["until"] == "2026-01-01T08:00:02+08:00"
+        path.write_text(MODULE.json.dumps(dict(chat_id="-10", date=source["start_date"], message_id=5)))
+        second = MODULE._published_batch(None, source, path, now)
+        assert [m["message_id"] for m in second["items"]] == [6, 7]
+        path.write_text(MODULE.json.dumps(second["published"]["cursor"]))
+        assert MODULE._published_batch(None, source, path, now)["count"] == 0
+        assert calls[-1]["query"]["since"] == "2026-01-01T08:00:01+08:00"
+
+
+    def test_published_rejects_incomplete_or_foreign_history(self, tmp_path, monkeypatch):
+        import pytest
+        src = {"chat_id": "-10", "start_date": "2026-01-01T08:00:00+08:00", "start_message_id": 5}
+        path = tmp_path / "cursor.json"
+        now = MODULE.datetime.fromisoformat("2026-01-02T08:00:00+08:00")
+        for page in [{"complete": True, "source_exhausted": False},
+                     {"complete": True, "source_exhausted": True, "items": [{"chat_id": -11}]}]:
+            monkeypatch.setattr(MODULE.adapter, "collect_pages", lambda *a, **k: page)
+            with pytest.raises(MODULE.CycleError):
+                MODULE._published_batch(None, src, path, now)
+            assert not path.exists()
+
+    def test_daily_seven_sources(self, tmp_path, monkeypatch):
+        args = MODULE.parser().parse_args(["--only-missav", "--confirm-mark-read", MODULE.MARK_READ_CONFIRMATION])
+        args.data_root = tmp_path
+        config = {"sources": {f"av{i}": {"chat_id": str(i)} for i in range(6)}}
+        config["sources"]["missav_manual"] = {"chat_id": "99", "start_date": "2026-01-01T00:00:00+08:00", "start_message_id": 1}
+        settings = {"group_export_categories": {str(i): "av" for i in range(6)}}
+        for key, value in [("config", config), ("settings", settings), ("archive_index", {})]:
+            target = tmp_path / (key + ".json")
+            target.write_text(MODULE.json.dumps(value))
+            setattr(args, key, target)
+        monkeypatch.setattr(MODULE.adapter, "locate_tgctl", lambda *a: None)
+        monkeypatch.setattr(MODULE.adapter, "health_check", lambda *a: {"authorized": True})
+        monkeypatch.setattr(MODULE.adapter, "require_capabilities", lambda *a: None)
+        monkeypatch.setattr(MODULE, "_library_keys", lambda *a: set())
+        def collect(loc, source):
+            return dict(lower=0, upper=1, count=1, unread_count=1, chat=source["chat_id"], items=[{"text":"ABC-123"}])
+        monkeypatch.setattr(MODULE, "_collect", collect)
+        ack = []
+        monkeypatch.setattr(MODULE, "_ack", lambda loc, snap: ack.append(snap["chat"]))
+        page = dict(complete=True, source_exhausted=True, pages=1,
+                    items=[dict(chat_id=99, message_id=3, date="2026-01-01T01:00:00+08:00", text="ABC-123 DEF-456")])
+        monkeypatch.setattr(MODULE.adapter, "collect_pages", lambda *a, **kw: page)
+        def write(codes, library, output):
+            assert codes == ["ABC-123", "DEF-456"]
+            MODULE._atomic_text(output, "const CODE_TEXT = `" + "\n".join(codes) + "`.trim();")
+            return {"output": str(output)}
+        monkeypatch.setattr(MODULE, "_write_missav_script", write)
+        result = MODULE.execute(args)
+        assert result["ok"] and result["missav"]["summary"]["messages"] == 7
+        assert ack == list(map(str, range(6)))
+        assert MODULE._load_json(tmp_path / "missav/state/missav_manual.json")["message_id"] == 3
