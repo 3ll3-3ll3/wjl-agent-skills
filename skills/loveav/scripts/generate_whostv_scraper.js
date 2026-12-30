@@ -440,9 +440,10 @@ function buildConsoleScript(config) {
     if (!rows.length) throw new Error('第 ' + page + ' 页没有可提取的已解决答案，停止且不保存。');
     return { rows, ignored };
   };
-  const fetchPage = async (page) => {
+  const fetchPage = async (page, refresh = false) => {
     throwIfCancelled();
     const pageUrl = buildSolvedPageUrl(page);
+    if (refresh) pageUrl.searchParams.set('_loveav_check', String(Date.now()));
     const controller = new AbortController();
     let timedOut = false;
     pagesRequested += 1;
@@ -500,7 +501,19 @@ function buildConsoleScript(config) {
     throwIfCancelled();
     const pageStartedAt = Date.now();
     const fetched = await fetchPage(page);
-    const parsed = parsePage(fetched.html, page, fetched.pageUrl);
+    let parsed = parsePage(fetched.html, page, fetched.pageUrl);
+    if (stopAtCutoff && page === 1 && parsed.rows.length && rowPath(parsed.rows[0]) === CONFIG.cutoffPath) {
+      console.log('[Whos.tv] 首条命中截止帖，正在重新请求已解决首页。');
+      const fresh = await fetchPage(1, true);
+      parsed = parsePage(fresh.html, 1, fresh.pageUrl);
+      if (parsed.rows.length && rowPath(parsed.rows[0]) === CONFIG.cutoffPath) {
+        const head = parsed.rows.map(rowPath);
+        if (new Set(head).size !== head.length) throw new Error('首页存在重复帖子，无法核实增量。');
+        if (CONFIG.previousHead?.some((path, index) => path !== head[index])) {
+          throw new Error('截止帖仍在首位，但后续帖子顺序有变化。请检查已解决列表排序或置顶帖，未写入文件。');
+        }
+      }
+    }
     throwIfCancelled();
     const paths = parsed.rows.map(rowPath);
     const signature = paths.join('\n');
@@ -583,7 +596,14 @@ function buildConsoleScript(config) {
     if (!stopFound) throw new Error('抓取到安全页数上限仍未找到截止帖 ' + CONFIG.cutoffPath + '，停止且不保存。');
   }
 
-  if (!entries.length) throw new Error('没有抓到截止帖之前的新答案，不生成空文件。');
+  if (!entries.length && CONFIG.mode === 'incremental' && stopFound && pagesProcessed === 1 && pagesRequested === 2) {
+    throwIfCancelled();
+    finalStatus = '无新增';
+    saveOutcome = '无需保存';
+    console.log('[Whos.tv] 两次检查均在首条命中截止帖，未写入 JSON。', CONFIG.cutoffPath);
+    return { status: 'no_new', count: 0, saved: false, cutoffPath: CONFIG.cutoffPath, checks: 2 };
+  }
+  if (!entries.length) throw new Error('没有可保存的答案，请检查页面结构。');
   if (entries.some((entry) => !entry.answer.trim())) throw new Error('结果中存在空答案，不保存。');
   const payload = {
     mode: CONFIG.mode,
@@ -721,6 +741,16 @@ function main() {
       outputMode: "project-imports-v1", outputDirectoryHint: DEFAULT_OUTPUT_DIRECTORY_HINT,
       delayMs: options.delay, requestTimeoutMs: options.timeout, maxPages: 500,
     };
+    // 只记录上次首页的帖子路径，用于发现截止帖置顶或列表顺序异常。
+    if (/^whos_tv_solved_answers_[a-z0-9_() -]+[.]json$/i.test(state.updatedFrom || "")) {
+      const prior = path.join(path.dirname(path.resolve(options.state)), "imports", state.updatedFrom);
+      if (fs.existsSync(prior)) {
+        const batch = JSON.parse(fs.readFileSync(prior, "utf8").replace(/^\uFEFF/, ""));
+        const head = (Array.isArray(batch) ? batch : batch.entries).slice(0, 15)
+          .filter(row => row.page === 1).map(row => new URL(row.url).pathname.replace(/\/$/, ""));
+        if (head[0] === cutoffPath) config.previousHead = head;
+      }
+    }
     metadata = {
       title: `Whos.tv 增量抓取（截止 ${cutoffPath}）`, purpose: "从第 1 页抓取到当前截止帖之前",
       range: `第 1 页开始；遇到 ${cutoffPath} 停止且不收录截止帖`, outputFile,

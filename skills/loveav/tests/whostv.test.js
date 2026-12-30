@@ -542,3 +542,39 @@ test("generated scraper reports a network failure without saving", async (t) => 
 function readJson(file) {
   return JSON.parse(fs.readFileSync(file, "utf8"));
 }
+
+test("首条命中截止帖时复查首页，区分无新增、缓存过期、排序异常和网络失败", async (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "whos-head-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const state = path.join(temp, "state.json");
+  const updatedFrom = "whos_tv_solved_answers_since_2026-01-01.json";
+  writeJson(state, { cutoffPath: "/helps/90", updatedFrom });
+  writeJson(path.join(temp, "imports", updatedFrom), { entries: [90, 89].map(id => ({page:1,url:"https://whos.tv/helps/"+id})) });
+  const runResult = run(generator, ["--incremental", "--directory", temp, "--state", state]);
+  const script = fs.readFileSync(JSON.parse(runResult.stdout).scriptFile, "utf8");
+  const rows = ids => ids.map(id => fakeArticle({href:"/helps/"+id,title:"标题",answer:"答案"}));
+  const check = (ids) => scraperHarness(script, rows([90,89]), {
+    pages: { 2: rows(ids || []) },
+    fetch: async url => {
+      const refresh = new URL(url).searchParams.has("_loveav_check");
+      if (refresh && !ids) throw new Error("断网");
+      return {ok:true, text:async () => refresh ? "2" : "1"};
+    }
+  });
+  const same = check([90,89]);
+  const result = await same.run();
+  assert.equal(result.status, "no_new");
+  assert.equal(result.checks, 2);
+  assert.equal(same.requests.length, 2);
+  assert.equal(same.savedFiles.length, 0);
+  assert.equal(same.errors.length, 0);
+  const fresh = check([91,90,89]);
+  await fresh.run();
+  assert.equal(JSON.parse(fresh.savedContent()).count, 1);
+  for (const [ids, reason] of [[[90,91],/顺序/],[null,/断网|请求失败|网络/]]) {
+    const h = check(ids);
+    await assert.rejects(h.run(), reason);
+    assert.equal(h.savedFiles.length, 0);
+  }
+  assert.equal(readJson(state).cutoffPath, "/helps/90");
+});
