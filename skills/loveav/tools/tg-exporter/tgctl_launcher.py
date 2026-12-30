@@ -4,6 +4,10 @@ import sys
 
 
 def run() -> int:
+    if "--smoke-test-forwarding" in sys.argv:
+        from telegram_exporter.forwarding import forward_plan_smoke_test
+        return 0 if forward_plan_smoke_test() else 1
+
     if "--smoke-test" in sys.argv:
         import telegram_exporter.daemon_main  # noqa: F401
         import telegram_exporter.ipc_client  # noqa: F401

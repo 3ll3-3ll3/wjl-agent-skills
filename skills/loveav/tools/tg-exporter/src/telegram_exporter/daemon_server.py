@@ -474,6 +474,7 @@ class DaemonServer:
                         params.get("destination_chat", ""),
                         ids,
                         dry_run=dry_run,
+                        max_messages=limit,
                     )
                 except (TelegramBridgeError, FloodWaitError):
                     raise
